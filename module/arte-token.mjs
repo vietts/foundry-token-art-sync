@@ -85,6 +85,20 @@ const primaDellUpdate = new Map();
 
 Hooks.on("preUpdateActor", (actor, changes) => {
   if (!attivo()) return;
+  const prototipoNuovo = arte.tokenSrcNelPayload(changes);
+
+  /* Il prototipo cambia gia' nel payload. Il caso di tutti i giorni NON e' la mano di qualcuno:
+     e' Foundry. BaseActor#_preUpdate (v14) gira PRIMA di questo hook e, se il token e' ancora al
+     default del sistema, ci copia il ritratto nuovo. Cosi' l'attore appena creato ha gia' il
+     prototipo giusto, ma i token piazzati prima restavano all'icona di default: si sistemavano a
+     mano (17/12/2026). Qui si ricorda com'era il prototipo, e updateActor gli porta dietro i token. */
+  if (prototipoNuovo !== undefined && !actor.isToken) {
+    const srcVecchio = actor.prototypeToken.texture.src;
+    if (arte.stessoFile(prototipoNuovo, srcVecchio)) return;
+    primaDellUpdate.set(actor.uuid, { imgVecchia: actor.img, srcVecchio });
+    console.log(`${MODULE_ID} | ${actor.name}: prototipo cambiato → ${prototipoNuovo}, porto dietro i token in scena`);
+    return;
+  }
   if (changes?.img === undefined) return;
 
   /* Un token non collegato modificato dalla sua scheda: l'attore e' sintetico e il suo
@@ -110,7 +124,7 @@ Hooks.on("updateActor", async (actor, changed, options, userId) => {
   if (userId !== game.user.id) return;
   let prima = primaDellUpdate.get(actor.uuid);
   primaDellUpdate.delete(actor.uuid);
-  if (changed?.img === undefined) return;
+  if (!prima && changed?.img === undefined) return;
   /* Per un token non collegato basta l'arte dell'attore del mondo per decidere: se il "prima"
      mancasse, il confronto con quella regge da solo. Per un attore del mondo no: senza il
      prima non si sa se il prototipo seguiva. */
@@ -121,6 +135,9 @@ Hooks.on("updateActor", async (actor, changed, options, userId) => {
   }
 
   const regole = opzioni().regole;
+  /* Cosa devono mostrare i token: per un attore del mondo e' il prototipo (che segue il ritratto,
+     o che hai cambiato tu); per un token non collegato, il ritratto della sua copia. */
+  const arteNuova = actor.isToken ? actor.img : actor.prototypeToken.texture.src;
   /* L'arte dell'attore del mondo, per i token non collegati: vedi tokenInScenaDaAllineare. */
   const base = actor.isToken ? actor.token?.baseActor : null;
   const origine = base ? [base.img, base.prototypeToken?.texture?.src] : [];
@@ -133,7 +150,7 @@ Hooks.on("updateActor", async (actor, changed, options, userId) => {
   const perScena = new Map();
   for (const t of token) {
     if (!t?.isOwner) continue;
-    const changes = arte.tokenInScenaDaAllineare(t, { ...prima, imgNuova: actor.img, origine, regole });
+    const changes = arte.tokenInScenaDaAllineare(t, { ...prima, imgNuova: arteNuova, origine, regole });
     if (!changes) {
       console.log(`${MODULE_ID} | ${actor.name}: token "${t.name}" lasciato com'e' — ha un'arte sua (${t.texture?.src})`);
       continue;

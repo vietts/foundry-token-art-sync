@@ -367,3 +367,31 @@ test("un wildcard vero (con l'asterisco) resta una scelta", () => {
   assert.equal(decideTokenArtUpdate(zombi, { img: "assets/altro.png" }).motivo !== undefined, true);
   assert.equal(decideTokenArt(attore("assets/a.png", DEFAULT, { randomImg: true })).sync, true); // segnaposto + flag: si riempie
 });
+
+/* --- cambio del PROTOTIPO: i token in scena lo seguono (17/12/2026) --- */
+
+import { combaciaGlob, haGlob } from "../module/lib/arte-token.mjs";
+
+test("haGlob e combaciaGlob: asterisco, spazi e %20", () => {
+  assert.equal(haGlob("assets/Reborn*.png"), true);
+  assert.equal(haGlob("assets/Reborn.png"), false);
+  assert.equal(combaciaGlob("assets/Token NPC/Reborn*.png", "assets/Token%20NPC/Reborn%20-%20Miracle!.png"), true);
+  assert.equal(combaciaGlob("assets/Token NPC/Reborn*.png", "assets/Token NPC/Spectre.png"), false);
+  assert.equal(combaciaGlob("assets/a(1)*.png", "assets/a(1)-x.png"), true); // caratteri speciali presi alla lettera
+});
+
+test("prototipo nuovo: il token in scena con l'arte del prototipo vecchio la segue", () => {
+  const c = { imgVecchia: "assets/ritratto.png", srcVecchio: "assets/vecchio-token.png", imgNuova: "assets/nuovo-token.png" };
+  assert.deepEqual(tokenInScenaDaAllineare(inScena("assets/vecchio-token.png"), c), { "texture.src": "assets/nuovo-token.png" });
+});
+
+test("prototipo da wildcard a file singolo: anche i token pescati dal wildcard seguono", () => {
+  const c = { imgVecchia: "assets/Reborn.png", srcVecchio: "assets/Token NPC/Reborn*.png", imgNuova: "assets/Ghoul.png" };
+  assert.deepEqual(tokenInScenaDaAllineare(inScena("assets/Token%20NPC/Reborn%20-%20Miracle!.png"), c), { "texture.src": "assets/Ghoul.png" });
+  assert.equal(tokenInScenaDaAllineare(inScena("assets/scelto-apposta.png"), c), null);
+});
+
+test("un prototipo nuovo che e' un wildcard non finisce mai su un token in scena", () => {
+  const c = { imgVecchia: "assets/a.png", srcVecchio: "assets/a.png", imgNuova: "assets/b*.png" };
+  assert.equal(tokenInScenaDaAllineare(inScena("assets/a.png"), c), null);
+});

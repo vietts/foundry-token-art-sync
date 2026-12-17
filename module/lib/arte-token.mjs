@@ -124,7 +124,19 @@ const salta = motivo => ({ sync: false, motivo });
  * a caso. Contarlo come wildcard bloccava per sempre quell'attore (Ravenloft, 17/12/2026: 8 su 23).
  */
 export function isWildcard(token) {
-  return Boolean(token?.randomImg) && /[*?[\]{}]/.test(token?.texture?.src ?? "");
+  return Boolean(token?.randomImg) && haGlob(token?.texture?.src);
+}
+
+/** Un percorso col glob non e' un file: non si mette mai su un token piazzato. */
+export function haGlob(src) {
+  return /[*?[\]{}]/.test(String(src ?? ""));
+}
+
+/** Un token pescato dal wildcard `Reborn*.png` ha un file che combacia: seguiva il prototipo. */
+export function combaciaGlob(glob, src) {
+  if (!haGlob(glob) || !src) return false;
+  const re = percorso(glob).split("*").map(p => p.replace(/[.+^${}()|[\]\\?]/g, "\\$&")).join("[^/]*");
+  return new RegExp(`^${re}$`).test(percorso(src));
 }
 
 /** Il changeset da scrivere. Un posto solo per il nome dei campi. */
@@ -271,9 +283,11 @@ export function pianoAllineamento(attori, { onlyNpc = false, regole = REGOLE_DEF
  * @returns {object|null} il changeset del token, o null se non va toccato
  */
 export function tokenInScenaDaAllineare(token, { imgVecchia, srcVecchio = null, imgNuova, origine = [], regole = REGOLE_DEFAULT } = {}) {
-  if (isSegnaposto(imgNuova, regole)) return null;
-  const seguiva = new Set([imgVecchia, srcVecchio, ...origine].filter(Boolean).map(percorso));
-  const segue = src => isSegnaposto(src, regole) || seguiva.has(percorso(src));
+  if (isSegnaposto(imgNuova, regole) || haGlob(imgNuova)) return null;
+  const vecchi = [imgVecchia, srcVecchio, ...origine].filter(Boolean);
+  const seguiva = new Set(vecchi.map(percorso));
+  const glob = vecchi.filter(haGlob);
+  const segue = src => isSegnaposto(src, regole) || seguiva.has(percorso(src)) || glob.some(g => combaciaGlob(g, src));
 
   const changes = {};
   const src = token?.texture?.src ?? "";
