@@ -35,6 +35,33 @@ export const REGOLE_DEFAULT = Object.freeze({
   cartellaMiniature: "/thumbs/"
 });
 
+/**
+ * Lo stesso file puo' arrivare scritto in due modi: con gli spazi (`Token NPC/...`) o codificato
+ * (`Token%20NPC/...`). I token pescati da un wildcard escono codificati dal FilePicker, i ritratti
+ * scelti a mano no. Un confronto fra stringhe li dava diversi e il token in scena veniva lasciato
+ * li' "perche' ha un'arte sua" (Ravenloft, 17/12/2026: 30 token su 78). Si confronta sempre questo.
+ */
+export function percorso(src) {
+  const s = String(src ?? "");
+  try { return decodeURI(s); } catch { return s; }
+}
+
+export function stessoFile(a, b) {
+  return percorso(a) === percorso(b);
+}
+
+/**
+ * I default del sistema (dnd5e 6: `systems/dnd5e/icons/svg/actors/npc.svg`, uno per tipo) non stanno
+ * sotto `icons/svg/` e non si possono elencare a mano per tutti i sistemi: il modulo li chiede a
+ * Foundry all'avvio e li aggiunge qui. Restano fuori dalle impostazioni, che sono di chi le scrive.
+ */
+export function conRegoleDelSistema(regole, defaultDelSistema = []) {
+  const r = normalizzaRegole(regole);
+  const segnaposto = [...r.segnaposto];
+  for (const img of defaultDelSistema) if (img && !segnaposto.includes(img)) segnaposto.push(img);
+  return { ...r, segnaposto };
+}
+
 /** "una voce per riga" -> array pulito. Serve alle impostazioni, che sono testo. */
 export function parseElenco(testo) {
   return String(testo ?? "").split(/\r?\n/).map(r => r.trim()).filter(Boolean);
@@ -61,7 +88,8 @@ export function normalizzaRegole(regole = {}) {
 export function isSegnaposto(img, regole = REGOLE_DEFAULT) {
   if (!img) return true;
   const r = normalizzaRegole(regole);
-  return r.segnaposto.includes(img) || r.prefissi.some(p => p && img.startsWith(p));
+  const p = percorso(img);
+  return r.segnaposto.some(s => percorso(s) === p) || r.prefissi.some(x => x && p.startsWith(percorso(x)));
 }
 
 /**
@@ -71,7 +99,8 @@ export function isSegnaposto(img, regole = REGOLE_DEFAULT) {
  */
 export function isMiniatura(img, src, regole = REGOLE_DEFAULT) {
   const cartella = normalizzaRegole(regole).cartellaMiniature;
-  return Boolean(cartella) && img.includes(cartella) && img.replace(cartella, "/") === src;
+  const i = percorso(img);
+  return Boolean(cartella) && i.includes(cartella) && stessoFile(i.replace(cartella, "/"), src);
 }
 
 /**
@@ -88,6 +117,15 @@ export const MOTIVI = Object.freeze({
 });
 
 const salta = motivo => ({ sync: false, motivo });
+
+/**
+ * Wildcard = l'opzione accesa E un percorso con un glob. L'opzione da sola non basta: resta accesa
+ * quando al posto di `Worg*.png` si mette un file singolo, e allora il token non pesca piu' niente
+ * a caso. Contarlo come wildcard bloccava per sempre quell'attore (Ravenloft, 17/12/2026: 8 su 23).
+ */
+export function isWildcard(token) {
+  return Boolean(token?.randomImg) && /[*?[\]{}]/.test(token?.texture?.src ?? "");
+}
 
 /** Il changeset da scrivere. Un posto solo per il nome dei campi. */
 export const CAMPO_TOKEN = "prototypeToken.texture.src";
@@ -123,7 +161,7 @@ export function anelloNelPayload(changes) {
 function anelloDaSeguire(token, imgVecchia, regole) {
   const soggetto = token?.ring?.subject?.texture;
   if (!token?.ring?.enabled || !soggetto) return false;
-  return isSegnaposto(soggetto, regole) || soggetto === imgVecchia;
+  return isSegnaposto(soggetto, regole) || stessoFile(soggetto, imgVecchia);
 }
 
 /**
@@ -146,8 +184,8 @@ export function decideTokenArt(actor, { onlyNpc = false, soloSeSegnaposto = fals
      sono "npc" in dnd5e ma "adversary" in Daggerheart — e controllare "npc" lasciava fuori tutti
      gli avversari di Daggerheart proprio con l'opzione pensata per loro. */
   if (onlyNpc && actor?.type === "character") return salta(MOTIVI.nonPng);
-  if (token?.randomImg) return salta(MOTIVI.wildcard);
-  if (src === img) return salta(MOTIVI.allineati);
+  if (isWildcard(token)) return salta(MOTIVI.wildcard);
+  if (stessoFile(src, img)) return salta(MOTIVI.allineati);
   if (isMiniatura(img, src, regole)) return salta(MOTIVI.miniatura);
   if (soloSeSegnaposto && !isSegnaposto(src, regole)) return salta(MOTIVI.tokenScelto);
 
@@ -176,7 +214,7 @@ export function decideTokenArtUpdate(actor, changes, { onlyNpc = false, regole =
 
   const imgVecchia = actor?.img ?? "";
   const src = actor?.prototypeToken?.texture?.src ?? "";
-  const seguiva = isSegnaposto(src, regole) || src === imgVecchia;
+  const seguiva = isSegnaposto(src, regole) || stessoFile(src, imgVecchia);
   if (!seguiva) return salta("il token non seguiva il ritratto: e' una scelta, non la tocchiamo");
 
   return decideTokenArt(
@@ -234,15 +272,15 @@ export function pianoAllineamento(attori, { onlyNpc = false, regole = REGOLE_DEF
  */
 export function tokenInScenaDaAllineare(token, { imgVecchia, srcVecchio = null, imgNuova, origine = [], regole = REGOLE_DEFAULT } = {}) {
   if (isSegnaposto(imgNuova, regole)) return null;
-  const seguiva = new Set([imgVecchia, srcVecchio, ...origine].filter(Boolean));
-  const segue = src => isSegnaposto(src, regole) || seguiva.has(src);
+  const seguiva = new Set([imgVecchia, srcVecchio, ...origine].filter(Boolean).map(percorso));
+  const segue = src => isSegnaposto(src, regole) || seguiva.has(percorso(src));
 
   const changes = {};
   const src = token?.texture?.src ?? "";
-  if (src !== imgNuova && segue(src)) changes["texture.src"] = imgNuova;
+  if (!stessoFile(src, imgNuova) && segue(src)) changes["texture.src"] = imgNuova;
 
   const soggetto = token?.ring?.subject?.texture;
-  if (token?.ring?.enabled && soggetto && soggetto !== imgNuova && segue(soggetto)) changes["ring.subject.texture"] = imgNuova;
+  if (token?.ring?.enabled && soggetto && !stessoFile(soggetto, imgNuova) && segue(soggetto)) changes["ring.subject.texture"] = imgNuova;
 
   return Object.keys(changes).length ? changes : null;
 }

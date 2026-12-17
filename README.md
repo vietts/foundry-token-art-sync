@@ -23,7 +23,7 @@ Both write *before* the actual save, so a single update happens and the token ne
   your own list). A blind sync would otherwise stamp the placeholder over good art.
 - **Thumbnail conventions** — when the portrait is `…/thumbs/x` and the token is `…/x`
   (dnd5e), they are the same art at two resolutions; syncing would lower the token's quality.
-- **Wildcard tokens** (`randomImg`).
+- **Wildcard tokens** (`randomImg` with a `*` in the path: the option left on over a single file does not count).
 - **Tokens already chosen** — one that arrives with its own art, or that wasn't following.
 
 ## Settings

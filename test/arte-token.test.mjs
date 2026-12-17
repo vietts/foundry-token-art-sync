@@ -108,7 +108,7 @@ test("la miniatura di un'ALTRA arte non conta come miniatura", () => {
 });
 
 test("non tocca i token wildcard, ne' alla nascita ne' alla modifica", () => {
-  const w = attore("assets/x.png", "assets/x.png", { randomImg: true });
+  const w = attore("assets/x.png", "assets/x*.png", { randomImg: true });
   assert.equal(decideTokenArt(w).sync, false);
   assert.equal(decideTokenArtUpdate(w, { img: "assets/y.png" }).sync, false);
 });
@@ -302,4 +302,68 @@ test("un token non collegato che mostra l'arte dell'attore del mondo la segue, a
                      origine: ["assets/elf-king.png", "assets/elf-king.png"] };
   assert.deepEqual(tokenInScenaDaAllineare(inScena("assets/elf-king.png"), courtier), { "texture.src": "assets/altra.png" });
   assert.equal(tokenInScenaDaAllineare(inScena("assets/scelto-apposta.png"), courtier), null);
+});
+
+/* --- stesso file, scritto in due modi (17/12/2026) --- */
+
+import { stessoFile } from "../module/lib/arte-token.mjs";
+
+// Ravenloft: ritratto con gli spazi, token piazzato dal wildcard con %20. Stesso file.
+const ZOMBI = "assets/Token NPC/Czepeku/NPC/Forgotten Chapel Graveyard Tokens/Reborn/Reborn.png";
+const ZOMBI_COD = "assets/Token%20NPC/Czepeku/NPC/Forgotten%20Chapel%20Graveyard%20Tokens/Reborn/Reborn.png";
+
+test("stessoFile: spazi e %20 sono lo stesso percorso", () => {
+  assert.equal(stessoFile(ZOMBI, ZOMBI_COD), true);
+  assert.equal(stessoFile(ZOMBI, "assets/altro.png"), false);
+  assert.equal(stessoFile("", ""), true);
+  assert.equal(stessoFile("assets/100%.png", "assets/100%.png"), true); // % non valido: non esplode
+});
+
+test("un token in scena col ritratto vecchio codificato segue il nuovo", () => {
+  const c = { imgVecchia: ZOMBI, srcVecchio: ZOMBI, imgNuova: "assets/nuovo.png" };
+  assert.deepEqual(tokenInScenaDaAllineare(inScena(ZOMBI_COD), c), { "texture.src": "assets/nuovo.png" });
+});
+
+test("prototipo codificato e ritratto con gli spazi: seguiva, quindi segue", () => {
+  const a = attore(ZOMBI, ZOMBI_COD);
+  assert.equal(decideTokenArtUpdate(a, { img: "assets/nuovo.png" }).sync, true);
+});
+
+test("ritratto e token che differiscono solo per la codifica sono gia' allineati", () => {
+  assert.equal(decideTokenArt(attore(ZOMBI, ZOMBI_COD)).sync, false);
+  assert.equal(tokenInScenaDaAllineare(inScena(ZOMBI_COD), { imgVecchia: "x.png", imgNuova: ZOMBI }), null);
+});
+
+/* --- segnaposto del sistema (dnd5e 6: systems/dnd5e/icons/svg/actors/npc.svg) --- */
+
+const NPC5E = "systems/dnd5e/icons/svg/actors/npc.svg";
+
+test("i default del sistema passati nelle regole contano come segnaposto", () => {
+  const regole = { segnaposto: [...SEGNAPOSTO, NPC5E] };
+  assert.equal(isSegnaposto(NPC5E, regole), true);
+  // l'import da compendio col token al default di dnd5e si riempie
+  assert.equal(decideTokenArt(attore("assets/a.png", NPC5E), { regole, soloSeSegnaposto: true }).sync, true);
+  // il token in scena al default del sistema si riempie
+  assert.deepEqual(tokenInScenaDaAllineare(inScena(NPC5E), { imgVecchia: "x.png", imgNuova: "assets/a.png", regole }),
+    { "texture.src": "assets/a.png" });
+});
+
+test("conRegoleDelSistema aggiunge i default senza doppioni", () => {
+  const r = conRegoleDelSistema({ segnaposto: [DEFAULT] }, [NPC5E, DEFAULT, "", null]);
+  assert.deepEqual(r.segnaposto, [DEFAULT, NPC5E]);
+});
+
+import { conRegoleDelSistema } from "../module/lib/arte-token.mjs";
+
+/* --- wildcard acceso ma senza asterisco (Ravenloft, 17/12/2026) --- */
+
+test("randomImg acceso con un file singolo non e' un wildcard: il token segue", () => {
+  const lupo = attore("assets/Worg.png", "assets/Worg.png", { randomImg: true });
+  assert.equal(decideTokenArtUpdate(lupo, { img: "assets/Worg2.png" }).sync, true);
+});
+
+test("un wildcard vero (con l'asterisco) resta una scelta", () => {
+  const zombi = attore("assets/Reborn.png", "assets/Reborn*.png", { randomImg: true });
+  assert.equal(decideTokenArtUpdate(zombi, { img: "assets/altro.png" }).motivo !== undefined, true);
+  assert.equal(decideTokenArt(attore("assets/a.png", DEFAULT, { randomImg: true })).sync, true); // segnaposto + flag: si riempie
 });

@@ -30,7 +30,7 @@ non compare sbagliato per poi cambiare sotto gli occhi.
 - **La convenzione dnd5e `tokens/thumbs/`.** Li' il ritratto e' la miniatura
   dello stesso token: sul Bone Devil sono 137 KB contro 698 KB, allinearli
   abbassa la risoluzione.
-- **I token wildcard** (`randomImg`).
+- **I token wildcard** (`randomImg` con un `*` nel percorso: l'opzione accesa su un file singolo non conta).
 - **I token gia' scelti.** Alla nascita, un import che porta con se' il suo
   token; alla modifica, un token che non seguiva il ritratto.
 

@@ -9,13 +9,27 @@ const CODICE_DEL_MOTIVO = Object.fromEntries(Object.entries(arte.MOTIVI).map(([c
 const motivoTradotto = testo => CODICE_DEL_MOTIVO[testo] ? t(`motivo.${CODICE_DEL_MOTIVO[testo]}`) : testo;
 const nomeFile = src => decodeURIComponent(String(src).split("/").pop());
 
+/** I default che il sistema da' a ogni tipo di attore (ritratto e token): segnaposto anche loro. */
+export function defaultDelSistema() {
+  const classe = CONFIG.Actor?.documentClass;
+  const tipi = game.documentTypes?.Actor ?? Object.keys(CONFIG.Actor?.dataModels ?? {});
+  const img = [classe?.DEFAULT_ICON];
+  for (const type of tipi) {
+    try {
+      const d = classe?.getDefaultArtwork?.({ type }) ?? {};
+      img.push(d.img, d.texture?.src);
+    } catch { /* un tipo che non sa dare il suo default non blocca gli altri */ }
+  }
+  return img.filter(Boolean);
+}
+
 /** Legge le impostazioni e le trasforma nella forma che la libreria si aspetta. */
 export function leggiRegole() {
-  return arte.normalizzaRegole({
+  return arte.conRegoleDelSistema({
     segnaposto: arte.parseElenco(game.settings.get(arte.MODULE_ID, "segnaposto")),
     prefissi: arte.parseElenco(game.settings.get(arte.MODULE_ID, "prefissi")),
     cartellaMiniature: game.settings.get(arte.MODULE_ID, "cartellaMiniature").trim()
-  });
+  }, defaultDelSistema());
 }
 
 export const leggiOpzioni = () => ({
